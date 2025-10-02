@@ -1,0 +1,91 @@
+
+```{r}
+# Load necessary libraries
+if (!requireNamespace("svd", quietly = TRUE)) install.packages("svd")
+if (!requireNamespace("RSpectra", quietly = TRUE)) install.packages("RSpectra")
+if (!requireNamespace("ggplot2", quietly = TRUE)) install.packages("ggplot2")
+if (!requireNamespace("dplyr", quietly = TRUE)) install.packages("dplyr")
+
+library(svd)
+library(RSpectra)
+library(ggplot2)
+library(dplyr)
+```
+
+
+
+```{r}
+# Function to measure SVD performance
+measure_svd_performance <- function(matrix_size, k) {
+  random_matrix <- matrix(rnorm(matrix_size^2), nrow = matrix_size, ncol = matrix_size)
+  
+  # Standard SVD
+  start_time_standard <- Sys.time()
+  svd(random_matrix, nu = k, nv = k)
+  end_time_standard <- Sys.time()
+  time_standard <- end_time_standard - start_time_standard
+  
+  # SVD from svd package
+  start_time_svd_package <- Sys.time()
+  svd::propack.svd(random_matrix, neig = k)
+  end_time_svd_package <- Sys.time()
+  time_svd_package <- end_time_svd_package - start_time_svd_package
+  
+  # SVD from RSpectra
+  start_time_rspectra <- Sys.time()
+  RSpectra::svds(random_matrix, k = k)
+  end_time_rspectra <- Sys.time()
+  time_rspectra <- end_time_rspectra - start_time_rspectra
+  
+  return(c(time_standard, time_svd_package, time_rspectra))
+}
+
+# Sizes of matrices to test
+matrix_sizes <- c(100, 200, 500, 1000, 1500, 2000)
+k <- 10 # Number of principal components
+
+# Measure performance for each matrix size with 5 different random matrices
+performance_results <- lapply(matrix_sizes, function(size) {
+  replicate(5, measure_svd_performance(size, k))
+})
+
+# Calculate mean performance
+mean_performance <- sapply(performance_results, function(res) {
+  rowMeans(res)
+})
+
+# Prepare data for plotting
+performance_df <- data.frame(
+  MatrixSize = rep(matrix_sizes, each = 15),
+  Time = as.vector(do.call(cbind, performance_results)),
+  Method = rep(c("R default SVD", "SVD Package", "RSpectra"), times = length(matrix_sizes) * 5)
+)
+
+mean_performance_df <- data.frame(
+  MatrixSize = rep(matrix_sizes, each = 3),
+  Time = as.vector(mean_performance),
+  Method = rep(c("R default SVD", "SVD Package", "RSpectra"), times = length(matrix_sizes))
+)
+```
+
+
+```{r}
+# Calculate mean and standard deviation for each method and matrix size
+performance_summary <- performance_df %>%
+  group_by(MatrixSize, Method) %>%
+  summarise(
+    mean_time = mean(Time),
+    sd_time = sd(Time)
+  )
+
+# Plot the ribbon using mean ± sd as ymin and ymax
+
+ggplot(performance_summary, aes(x = MatrixSize, fill = Method)) +
+  geom_ribbon(aes(ymin = mean_time - sd_time, ymax = mean_time + sd_time), alpha = 0.2) +
+  geom_line(data = mean_performance_df, aes(x = MatrixSize, y = Time, color = Method), size = 1) +
+  geom_point(data = mean_performance_df, aes(x = MatrixSize, y = Time, color = Method), size = 2) +
+  labs(x = "Matrix Size", y = "Time (seconds)") +
+  theme_minimal()
+```
+  
+  
